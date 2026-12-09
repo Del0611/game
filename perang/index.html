@@ -1756,7 +1756,7 @@ body {
       id: "true_demon_king",
       title: "RAJA IBLIS SEJATI",
       subtitle: "Aurelius Malakor — Otoritas Mutlak",
-      statMultiplier: 5.0,
+      statMultiplier: 3.0,
       hornScale: 1.4,
       auraColor: "#ffbe0b",
       wings: true,
@@ -9443,13 +9443,22 @@ body {
     return { mx, my };
   }
 
-  // Mobile virtual joystick
-  const joystick = { active: false, x: 0, y: 0 };
+  // Mobile virtual joystick (multitouch-safe)
+  const joystick = { active: false, x: 0, y: 0, touchId: null };
   const joyEl = document.getElementById("joystick");
   const knobEl = document.getElementById("joystick-knob");
   if (joyEl && knobEl) {
     let center = { x: 0, y: 0 };
+    const findTouch = (e) => {
+      if (!e.changedTouches) return null;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === joystick.touchId) return e.changedTouches[i];
+      }
+      return e.changedTouches[0] || null;
+    };
     const start = (e) => {
+      const t = e.changedTouches ? e.changedTouches[0] : e;
+      joystick.touchId = t.identifier != null ? t.identifier : -1;
       const rect = joyEl.getBoundingClientRect();
       center = { x: rect.left + rect.width/2, y: rect.top + rect.height/2 };
       joystick.active = true;
@@ -9457,7 +9466,8 @@ body {
     };
     const move = (e) => {
       if (!joystick.active) return;
-      const t = e.touches ? e.touches[0] : e;
+      const t = findTouch(e) || (e.touches ? e.touches[0] : e);
+      if (!t) return;
       const dx = t.clientX - center.x;
       const dy = t.clientY - center.y;
       const dist = Math.hypot(dx, dy);
@@ -9468,21 +9478,38 @@ body {
       knobEl.style.transform = `translate(${kx}px, ${ky}px)`;
       joystick.x = kx / max;
       joystick.y = ky / max;
+      e.preventDefault();
     };
-    const end = () => {
+    const end = (e) => {
+      if (joystick.touchId != null && e.changedTouches) {
+        let found = false;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === joystick.touchId) { found = true; break; }
+        }
+        if (!found && e.type !== "touchcancel") return;
+      }
       joystick.active = false;
+      joystick.touchId = null;
       joystick.x = 0;
       joystick.y = 0;
       knobEl.style.transform = "translate(0px, 0px)";
     };
-    joyEl.addEventListener("touchstart", start, { passive: true });
-    joyEl.addEventListener("touchmove", move, { passive: true });
-    joyEl.addEventListener("touchend", end);
-    joyEl.addEventListener("touchcancel", end);
+    joyEl.addEventListener("touchstart", start, { passive: false });
+    window.addEventListener("touchmove", move, { passive: false });
+    window.addEventListener("touchend", end);
+    window.addEventListener("touchcancel", end);
     joyEl.addEventListener("mousedown", start);
-    window.addEventListener("mousemove", move);
-    window.addEventListener("mouseup", end);
+    window.addEventListener("mousemove", (e) => { if (joystick.active && !e.touches) move(e); });
+    window.addEventListener("mouseup", (e) => { if (!e.touches) end(e); });
   }
+
+  // Make skill buttons work with touch (multitouch)
+  document.querySelectorAll(".skill-btn").forEach((btn) => {
+    btn.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      btn.click();
+    }, { passive: false });
+  });
 
   function updateCooldownMask(id, remaining, total) {
     const el = document.getElementById(id);
